@@ -6,6 +6,7 @@ import {
   type ClaimConflictError,
   type FlowError,
   type GitError,
+  type KernelConfigError,
   type LockHeldError,
   type ProjectError,
   type RateLimitError,
@@ -47,7 +48,8 @@ export type KernelFailure =
   | SkillPoolError
   | LockHeldError
   | ReceiptReadError
-  | ReceiptWriteError;
+  | ReceiptWriteError
+  | KernelConfigError;
 
 /** Forge-agnostic view of one issue, normalized by tracker adapters (ADR-0003). What flows
  * see when they read tracker data — no forge-native shapes leak through.
@@ -99,6 +101,12 @@ export type Tracker = {
     readonly title: string;
     readonly body: string;
   }) => Effect<PullRequest, TrackerError>;
+  /**
+   * Releases one issue's claim so it can be re-run. Optional by contract (issue #46): the
+   * kernel releases a finalized crashed session's claim only when the adapter supports it —
+   * the third (and last) kernel-side write, beside claim and openDraftPr (ADR-0003 spirit).
+   */
+  readonly release?: (issue: Issue) => Effect<void, TrackerError>;
 };
 
 /** One command executed inside the sandbox, with its observable outcome. */
@@ -202,6 +210,13 @@ export type Git = {
     readonly repoPath: string;
     readonly branch: string;
   }) => Effect<void, GitError>;
+  /**
+   * The worktree's short status (`git status --short --branch` output) — the crash-sweep
+   * recovery turn's worktree state, read host-side through this contract, never the sandbox.
+   */
+  readonly worktreeStatus: (worktreePath: string) => Effect<string, GitError>;
+  /** The worktree's uncommitted diff (`git diff HEAD` output) — the recovery turn's other half. */
+  readonly worktreeDiff: (worktreePath: string) => Effect<string, GitError>;
 };
 
 /** The terminal outcomes the kernel pages the operator about. Resumed sessions never notify. */

@@ -157,6 +157,22 @@ export function gitAdapter(runner: GitRunner) {
         const run = yield* runner.run(['push', 'origin', input.branch], input.repoPath);
         yield* checkedOr('push failed', run);
       }),
+    // Host-side worktree state reads for the crash sweep's recovery turn — never the sandbox
+    // (the sandbox may not be buildable when the session crashed). One git invocation each.
+    worktreeStatus: (worktreePath: string) =>
+      Effect.gen(function* () {
+        const run = yield* runner.run(['status', '--short', '--branch'], worktreePath);
+        yield* checkedOr('status failed', run);
+
+        return run.stdout;
+      }),
+    worktreeDiff: (worktreePath: string) =>
+      Effect.gen(function* () {
+        const run = yield* runner.run(['diff', 'HEAD'], worktreePath);
+        yield* checkedOr('diff failed', run);
+
+        return run.stdout;
+      }),
   };
 }
 
@@ -201,6 +217,8 @@ export const gitLayer: Layer.Layer<GitService, never, GitSpawnContext | FileSyst
         deleteBranch: (input) => seal(raw.deleteBranch(input)),
         probeRemote: (url) => seal(raw.probeRemote(url)),
         push: (input) => seal(raw.push(input)),
+        worktreeStatus: (worktreePath) => seal(raw.worktreeStatus(worktreePath)),
+        worktreeDiff: (worktreePath) => seal(raw.worktreeDiff(worktreePath)),
       } satisfies Git;
     }),
   ).pipe(Layer.provide(gitCliLayer));

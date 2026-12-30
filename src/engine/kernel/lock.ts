@@ -48,7 +48,7 @@ export type LockTiming = {
 const mutexTails = new Map<string, Promise<void>>();
 
 /** A pid answers `kill 0` (or EPERM — a foreign-owned process) exactly while its process lives. */
-function pidAlive(pid: number) {
+export function pidAlive(pid: number) {
   try {
     process.kill(pid, 0);
 

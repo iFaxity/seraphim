@@ -4,6 +4,7 @@ import { Flag } from 'effect/cli';
 import { toEpochMs } from '../../../lib/time.ts';
 import { command, parseFlags } from '../command.ts';
 import { listSessions, type SessionListing, type SessionState } from '../receipts.ts';
+import { sweepSessions } from '../sweep.ts';
 
 /** One listed session, as `status` reports it (the manifest row, presentation-free). */
 export type SessionLine = {
@@ -48,8 +49,12 @@ export const statusCommand = command({
   summary: 'list sessions and worktrees',
   usage: 'status [--json]',
   parse: parseFlags({ json: Flag.Boolean('json').pipe(Flag.withDefault(false)) }),
+  // The crash sweep rides status too: `seraphim status` reconciles crashed sessions before
+  // listing, so the operator sees the post-sweep truth (resumed or finalized), not a stale row.
   execute: (values: { json: boolean }) =>
     Effect.gen(function* () {
+      yield* sweepSessions();
+
       const listed = yield* listSessions();
 
       const sessions: SessionLine[] = listed.sessions.map(toSessionLine);

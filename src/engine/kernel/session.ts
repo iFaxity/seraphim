@@ -41,7 +41,7 @@ import {
  * Preceded to every prompt: the whole stack is AFK (spec Further Notes) — the agent must
  * resolve ambiguity itself, never wait for a confirmation nobody can give.
  */
-const AFK_PREAMBLE =
+export const AFK_PREAMBLE =
   'You are running unattended: no user input is available. Resolve ambiguity yourself and ' +
   'never wait for confirmation.';
 
@@ -341,6 +341,8 @@ function createSessionManifest(
     // The flow's declared budget rides the manifest as the effective kernel-enforced record;
     // enforcement itself lives in the turn engine.
     caps: flow.config.caps,
+    // The creating process's pid: the crash sweep reads liveness from it (lock.ts semantics).
+    pid: process.pid,
     turns: [],
   };
 }

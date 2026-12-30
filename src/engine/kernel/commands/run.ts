@@ -5,6 +5,7 @@ import { toEpochMs } from '../../../lib/time.ts';
 import { command, parsePositionals } from '../command.ts';
 import { sessionRelDir } from '../receipts.ts';
 import { runSession } from '../session.ts';
+import { sweepSessions } from '../sweep.ts';
 
 // Outcome: `session-ran` — the session's identity, terminal state, and where its receipts live.
 export const runCommand = command({
@@ -20,9 +21,13 @@ export const runCommand = command({
       ),
     ),
   }),
+  // The crash sweep runs before the session starts: fresh crash candidates across every
+  // repo are reconciled first — the sweep never rides runSession's own session loop.
   execute: ({ repo, issueNumber }: { repo: string; issueNumber: number }) =>
-    Effect.map(runSession({ repo, issueNumber }), (result) => {
-      const { manifest } = result;
+    Effect.gen(function* () {
+      yield* sweepSessions();
+
+      const { manifest } = yield* runSession({ repo, issueNumber });
 
       return {
         kind: 'session-ran' as const,
