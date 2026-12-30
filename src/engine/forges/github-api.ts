@@ -65,6 +65,11 @@ export type IssuePage = {
   readonly headers: Headers.Headers;
 };
 
+/** The raw repo-read response, reduced to the default-branch field a PR create needs. */
+const GitHubRepoSchema = Schema.Struct({
+  default_branch: Schema.String,
+});
+
 /** The created-PR fields a caller consumes; `draft: true` stays enforced by the schema. */
 export type PullSummary = {
   readonly url: string;
@@ -92,9 +97,11 @@ export type GitHubClient = {
     issueNumber: number,
     body: string,
   ) => Effect.Effect<void, ApiError>;
+  /** Reads the repo's current default branch — the `base` a PR create must name. */
+  readonly getDefaultBranch: (repo: string) => Effect.Effect<string, ApiError>;
   readonly createDraftPull: (
     repo: string,
-    input: { title: string; head: string; body: string },
+    input: { title: string; head: string; body: string; base?: string },
   ) => Effect.Effect<PullSummary, ApiError>;
 };
 
@@ -136,6 +143,9 @@ const encodeDraftPullBody = Schema.encodeSync(
     head: Schema.String,
     draft: Schema.Literal(true),
     body: Schema.String,
+    // Optional: callers that already resolved the forge's default branch send it; a
+    // scripted test can omit it and the create body stays exactly as before.
+    base: Schema.optionalKey(Schema.String),
   }),
 );
 
@@ -267,6 +277,16 @@ export const clientLayer: Layer.Layer<GitHubClientService, never, HttpClient.Htt
             }),
           );
         },
+        getDefaultBranch: (repo) =>
+          Effect.map(
+            send({
+              url: `${root}/repos/${repo}`,
+              method: 'GET',
+              body: null,
+              schema: GitHubRepoSchema,
+            }),
+            (repoRead) => repoRead.data.default_branch,
+          ),
         createDraftPull: (repo, input) =>
           Effect.map(
             send({
@@ -278,6 +298,7 @@ export const clientLayer: Layer.Layer<GitHubClientService, never, HttpClient.Htt
                   head: input.head,
                   draft: true,
                   body: input.body,
+                  ...(input.base == null ? {} : { base: input.base }),
                 }),
               ),
               schema: GitHubPullSchema,
