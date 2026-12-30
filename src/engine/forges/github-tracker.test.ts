@@ -354,6 +354,8 @@ describe('ghTracker openDraftPr', () => {
   it.effect('creates a draft PR and reads number plus url from the forge response', () =>
     Effect.gen(function* () {
       const transport = transportLayer([
+        // The adapter resolves the forge default branch before the create (its `base`).
+        { status: 200, body: '{"default_branch":"main"}' },
         {
           status: 201,
           body: JSON.stringify({
@@ -380,17 +382,22 @@ describe('ghTracker openDraftPr', () => {
         number: 41,
         state: 'draft',
       });
-      expect(transport.calls[0]?.method).toBe('POST');
-      expect(transport.calls[0]?.url).toBe('https://api.github.com/repos/owner/repo/pulls');
-      expect(JSON.parse(transport.calls[0]?.body ?? '{}').draft).toBe(true);
-      expect(JSON.parse(transport.calls[0]?.body ?? '{}').head).toBe('seraphim/owner/repo/12-173');
+      expect(transport.calls[0]?.url).toBe('https://api.github.com/repos/owner/repo');
+      expect(transport.calls[1]?.method).toBe('POST');
+      expect(transport.calls[1]?.url).toBe('https://api.github.com/repos/owner/repo/pulls');
+      expect(JSON.parse(transport.calls[1]?.body ?? '{}').draft).toBe(true);
+      expect(JSON.parse(transport.calls[1]?.body ?? '{}').head).toBe('seraphim/owner/repo/12-173');
+      expect(JSON.parse(transport.calls[1]?.body ?? '{}').base).toBe('main');
     }),
   );
 
   it.effect('propagates a failed create as an error naming the operation', () =>
     Effect.gen(function* () {
       const tracker = yield* scriptedTracker(
-        transportLayer([{ status: 422, body: '{"message":"head branch not found"}' }]),
+        transportLayer([
+          { status: 200, body: '{"default_branch":"main"}' },
+          { status: 422, body: '{"message":"head branch not found"}' },
+        ]),
       );
 
       const error = yield* Effect.flip(

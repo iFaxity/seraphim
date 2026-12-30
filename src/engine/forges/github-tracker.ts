@@ -170,26 +170,37 @@ function claimIssue(client: GitHubClient, issue: Issue): Effect.Effect<void, Api
 /**
  * `openDraftPr`'s body: one create against the repo's pulls endpoint, the summary reduced
  * to the contract's `PullRequest`. PR creation is skill-driven inside flows; the adapter
- * supplies only the forge effect. Base stays the forge default; `Closes #N` in the body is
- * the forge-native issue link — no watcher, no extra adapter method.
+ * supplies only the forge effect. The base is the forge's current default branch, resolved
+ * by the adapter at PR-open time (GitHub requires `base` explicitly on create); `Closes #N`
+ * in the body is the forge-native issue link — no watcher, no extra adapter method.
  */
 function openDraftPull(
   client: GitHubClient,
   input: DraftPrInput,
 ): Effect.Effect<{ url: string; number: number; state: 'draft' }, ApiError> {
-  return Effect.map(
-    Effect.mapError(
-      client.createDraftPull(input.repo, {
-        title: input.title,
-        head: input.branch,
-        body: input.body,
-      }),
-      (error) => withContext('draft PR creation failed', error),
-    ),
-    // The created-PR summary carries the forge-native URL and number directly; the
-    // schema's `draft: true` expectation was already enforced by validation.
-    (created) => ({ url: created.url, number: created.number, state: 'draft' as const }),
-  );
+  return Effect.gen(function* () {
+    // The base is the forge's current default branch, resolved by the adapter at PR-open
+    // time (one extra repo read — not per claim): GitHub requires `base` explicitly on
+    // create, it does not honor an omitted base as the default.
+    const base = yield* Effect.mapError(client.getDefaultBranch(input.repo), (error) =>
+      withContext('default branch read failed', error),
+    );
+
+    return yield* Effect.map(
+      Effect.mapError(
+        client.createDraftPull(input.repo, {
+          title: input.title,
+          head: input.branch,
+          body: input.body,
+          base,
+        }),
+        (error) => withContext('draft PR creation failed', error),
+      ),
+      // The created-PR summary carries the forge-native URL and number directly; the
+      // schema's `draft: true` expectation was already enforced by validation.
+      (created) => ({ url: created.url, number: created.number, state: 'draft' as const }),
+    );
+  });
 }
 
 /**
