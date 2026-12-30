@@ -10,6 +10,8 @@ import { GitService } from '../../src/engine/core/services.ts';
  */
 export type FakeGit = Git & {
   readonly clones: { readonly path: string; readonly url: string }[];
+  readonly statuses: readonly string[];
+  readonly diffs: readonly string[];
   readonly worktrees: {
     readonly branch: string;
     readonly baseBranch: string;
@@ -20,8 +22,13 @@ export type FakeGit = Git & {
   readonly pushed: { readonly repoPath: string; readonly branch: string }[];
 };
 
-export function fakeGit(defaultBranch = 'main'): FakeGit {
+export function fakeGit(
+  defaultBranch = 'main',
+  outputs: { readonly status?: string; readonly diff?: string } = {},
+): FakeGit {
   const clones: FakeGit['clones'] = [];
+  const statuses: string[] = [];
+  const diffs: string[] = [];
   const worktrees: FakeGit['worktrees'] = [];
   const removedWorktrees: string[] = [];
   const removedBranches: string[] = [];
@@ -61,6 +68,18 @@ export function fakeGit(defaultBranch = 'main'): FakeGit {
 
       return Effect.void;
     },
+    worktreeStatus: (path) => {
+      statuses.push(path);
+
+      return Effect.succeed(outputs.status ?? '## main...origin/main\n M session.ts\n');
+    },
+    worktreeDiff: (path) => {
+      diffs.push(path);
+
+      return Effect.succeed(outputs.diff ?? 'diff --git a/session.ts b/session.ts');
+    },
+    statuses,
+    diffs,
   } satisfies FakeGit;
 }
 

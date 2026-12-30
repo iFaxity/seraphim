@@ -13,6 +13,7 @@ export type FakeTracker = Tracker & {
     readonly claimed: readonly string[];
     readonly prsOpened: readonly string[];
     readonly listed: readonly string[];
+    readonly released: readonly string[];
   };
   /** Seeds the ready set `listReady` reports; tests script the queue's intake view. */
   readonly seed: (ready: readonly Issue[]) => void;
@@ -22,10 +23,11 @@ export function fakeTracker(options?: { readonly seed?: readonly Issue[] }) {
   const claimed: string[] = [];
   const prsOpened: string[] = [];
   const listed: string[] = [];
+  const released: string[] = [];
   let ready: readonly Issue[] = options?.seed ?? [];
 
   return {
-    calls: { claimed, prsOpened, listed },
+    calls: { claimed, prsOpened, listed, released },
     seed: (issues) => {
       ready = issues;
     },
@@ -45,6 +47,11 @@ export function fakeTracker(options?: { readonly seed?: readonly Issue[] }) {
     },
     claim: (issue) => {
       claimed.push(`${issue.repo}#${issue.number}`);
+
+      return Effect.void;
+    },
+    release: (issue) => {
+      released.push(`${issue.repo}#${issue.number}`);
 
       return Effect.void;
     },

@@ -66,6 +66,17 @@ export const SessionManifestSchema = Schema.Struct({
   caps: CapsSchema,
   /** Why the session hit its budget — present exactly when state is `cap-hit`. */
   capHit: Schema.NullOr(Schema.String),
+  /**
+   * The kernel process's pid that created (or last resumed) the session — the crash sweep
+   * reads liveness from it. Optional on disk: manifests written before the field existed
+   * stay readable (their staleness alone drives crash detection).
+   */
+  pid: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  /**
+   * Set exactly when a recovery turn has been appended — one recovery attempt per crash
+   * lifetime; a crashed session carrying it is finalized, not resumed.
+   */
+  recovered: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
   turns: Schema.Array(TurnRecordSchema),
 });
 
@@ -387,6 +398,20 @@ const writeReceiptFiles = (
         message: `transcript write failed: ${String(transcriptWrite.failure)}`,
       });
     }
+  });
+
+/**
+ * Rewrites only an existing receipt's manifest file — the crash sweep's write (recovery
+ * marker, finalized state), which must never touch the session's other artifacts.
+ */
+export const updateManifest = (
+  relDir: string,
+  manifest: Session,
+): Effect.Effect<void, ReceiptWriteError, HomeService | FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const home = yield* HomeService;
+
+    yield* writeSessionManifest(sessionDir(home.sessionsRoot, relDir), manifest);
   });
 
 export const writeReceipt = (
